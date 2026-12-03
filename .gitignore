@@ -1,0 +1,35 @@
+# Datasets — NEVER commit dataset face images (brief constraint + C14)
+data/lfw/
+data/celeba_spoof/
+data/lcc_fasd/
+*.jpg
+*.jpeg
+*.png
+!report/figures/*.png
+
+# Private biometric data — never committed
+data_private/
+*.key
+embedding_store.json
+
+# Trained models / embeddings
+models/*.onnx
+models/*.pkl
+models/*.pt
+models/*.pth
+*.npy
+*.npz
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Generated results (keep the folder, not run outputs)
+results/*
+!results/.gitkeep
+!results/results_template.md
+attendance.csv
+*.log

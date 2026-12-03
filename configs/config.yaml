@@ -1,0 +1,105 @@
+# CSE437 Project 4 — central configuration (C10: no hard-coded paths/thresholds in code)
+seed: 42
+
+paths:
+  data_root: data
+  lfw_dir: data/lfw/lfw-deepfunneled
+  lfw_pairs_file: data/lfw/pairs.txt
+  lfw_attributes_file: data/lfw/lfw_attributes.txt
+  celeba_spoof_root: data/celeba_spoof
+  celeba_train_list: data/celeba_spoof/train_list.txt
+  celeba_test_list: data/celeba_spoof/test_list.txt
+  lcc_fasd_dir: data/lcc_fasd
+  models_dir: models
+  yunet_model: models/face_detection_yunet_2023mar.onnx
+  results_dir: results
+  # Private runtime data — never committed (see .gitignore)
+  embedding_store: data_private/embedding_store.json
+  attendance_csv: results/attendance.csv
+
+detection:
+  haar_cascade: builtin          # OpenCV's bundled haarcascade_frontalface_default.xml
+  yunet_score_threshold: 0.9
+  yunet_nms_threshold: 0.3
+  yunet_top_k: 5000
+  input_width: 640
+  input_height: 480
+
+alignment:
+  enabled: true                  # set false (or pass --no-align) for the F2 ablation
+  output_size: 112               # ArcFace standard input size
+
+verification:
+  model_name: buffalo_l          # InsightFace ArcFace package
+  providers: [CPUExecutionProvider]
+  # Threshold is NOT fixed here: it is chosen by cross-validation on the LFW
+  # training folds (F3). This value is only a fallback for the live demo,
+  # where no fold data exists, and must be replaced by the CV result.
+  demo_fallback_threshold: 0.35
+  far_target: 0.01               # TAR is reported at FAR = 1% (A1)
+
+liveness:
+  decision_threshold: 0.5        # live if fused live-probability >= this
+  classical:
+    lbp_points: 8
+    lbp_radius: 1
+    svm_C: 1.0
+    svm_gamma: scale
+    # Scalability cap: an SVC does NOT scale to all 625,537 CelebA-Spoof
+    # images (kernel matrix + LBP extraction cost), so the classical baseline
+    # is trained on a stratified (per label + spoof type) capped sample.
+    # The CNN below trains on the FULL set. Evaluation uses the FULL test
+    # list for BOTH models, so the comparison stays honest.
+    max_train_samples: 60000
+    model_file: models/liveness_svm.pkl
+  cnn:
+    # Accuracy-first setup for FULL CelebA-Spoof training (user decision,
+    # 2026-12-04: full dataset, not the brief's allowed 30k/10k subset).
+    # mobilenet_v3_small remains available as the ablation / fallback
+    # backbone (lighter, faster, lower accuracy) — set backbone to it to run
+    # the F4 ablation.
+    backbone: resnet18
+    image_size: 224
+    batch_size: 64
+    epochs: 12
+    learning_rate: 0.0003
+    weight_decay: 0.0001
+    early_stopping_patience: 4
+    mixed_precision: true        # torch.cuda.amp on GPU (T4) — faster, less memory
+    augmentation: true           # train only: horizontal flip, colour jitter,
+                                 # random resized crop (never applied to val/test)
+    class_balance: true          # weighted random sampler over live/spoof classes
+    num_workers: 2               # DataLoader workers (+ pin_memory on CUDA)
+    checkpoint_file: models/checkpoint_last.pt  # per-epoch resume checkpoint
+    # FULL dataset: no subset cap (user decision). null = use every image in
+    # the official train/test lists, subject-disjoint.
+    train_subset: null
+    test_subset: null
+    # Realistic wall-clock budget for full-data training on a free T4
+    # (expected to span 2-3 Kaggle sessions with --resume).
+    # WARNING: this EXCEEDS the brief's 1.5 GPU-hour liveness budget
+    # (Project 4 constraint). The actual GPU hours used MUST be measured and
+    # reported honestly in the report — do not claim the 1.5 h budget was met.
+    max_gpu_hours: 12
+    model_file: models/liveness_cnn.pt
+  fusion:                        # F4 score-level fusion weights (must sum to 1.0)
+    classical_svm: 0.4
+    cnn: 0.5
+    fft_moire: 0.1
+
+benchmark:
+  runs: 100                      # C9: >= 100 runs after warm-up
+  warmup_runs: 5
+  width: 640
+  height: 480
+
+feedback:                        # Demo sound + visual feedback (all optional, demo-only)
+  sound_enabled: true            # master switch; the UI checkbox defaults to this
+  cooldown_seconds: 3.0          # face_detected cue will not repeat within this window
+  volume: 0.5                    # 0.0-1.0 master volume for generated cue tones
+  cache_dir: data_private/cue_sounds  # generated WAV cues live here (never committed)
+  visual:
+    show_banner: true            # coloured status banner across the top of the frame
+    show_box: true               # corner-bracket face box coloured by status
+    show_score_bars: true        # liveness / verification score bars on the frame
+    show_guide_oval: true        # face-guide oval on the no-face / idle view
